@@ -78,6 +78,22 @@ describe('실제 DOCX 파일 처리', () => {
     expect(doc.blocks.join('')).toContain(OPENING_COMMENT_END);
     expect(doc.warnings.join('')).not.toContain('Opening comments excluded');
   });
+  it('선택적 괄호 안내도 비교·화면에서 제외하며 옵션 해제 시 원본을 복원한다', async () => {
+    const original = await sample('before');
+    const zip = await JSZip.loadAsync(await original.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+    const note = '(Please expand the explanation (including examples).)';
+    zip.file('word/document.xml', xml.replace(OPENING_COMMENT_END, OPENING_COMMENT_END + note));
+    const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'optional-note.docx');
+    const filtered = await renderDocument(file, host(), 'before', { ignoreOpeningComments: true });
+    const restored = await renderDocument(file, host(), 'before', { ignoreOpeningComments: false });
+    const after = await renderDocument(file, host(), 'after', { ignoreOpeningComments: true });
+    expect(filtered.content.textContent).not.toContain(note);
+    expect(filtered.blocks[0]).toBe('Personal Statement\n');
+    expect(filtered.blocks).toEqual((await renderDocument(original, host(), 'before', { ignoreOpeningComments: true })).blocks);
+    expect(restored.content.textContent).toContain(note);
+    expect(after.blocks).toEqual(restored.blocks);
+  });
   it('기준 문장이 없으면 전체 내용을 유지하고 안내한다', async () => {
     const file = await sample('after');
     const full = await renderDocument(file, host(), 'before');

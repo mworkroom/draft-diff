@@ -161,7 +161,7 @@ export function App() {
       <div className="comparison-settings">
         <label className="check"><input type="checkbox" checked={ignoreOpeningComments} disabled={busy}
           onChange={event => toggleOpeningComments(event.target.checked)} />Skip opening comments in Before</label>
-        <span className="settings-help">Skip everything through: <span lang="ko">“{OPENING_COMMENT_END}”</span></span>
+        <span className="settings-help">Skip everything through: <span lang="ko">“{OPENING_COMMENT_END}”</span> and one parenthetical note immediately after it, if present.</span>
       </div>
       <div className="toolbar" aria-label="Comparison tools">
         <div className="toolbar-actions">

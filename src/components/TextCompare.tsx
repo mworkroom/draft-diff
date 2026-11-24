@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Comparison, Side } from '../lib/compare';
-import { afterTextMarks, copyHighlightedText, FORMAT_STORAGE_KEY, loadCopyFormat, textParts, validCopyFormat, type CopyFormat } from '../lib/text-compare';
+import { afterTextMarks, copyHighlightedText, countText, FORMAT_STORAGE_KEY, loadCopyFormat, textParts, validCopyFormat, type CopyFormat } from '../lib/text-compare';
 
 const EMPTY = { before: '', after: '' };
 
@@ -27,6 +27,8 @@ export function TextCompare() {
     before: result ? textParts(input.before, result.before) : [],
     after: result ? textParts(input.after, afterTextMarks(input.after, result)) : [],
   }), [input, result]);
+  const beforeCounts = useMemo(() => countText(input.before), [input.before]);
+  const afterCounts = useMemo(() => countText(input.after), [input.after]);
 
   function edit(side: Side, value: string) {
     revision.current++;
@@ -93,11 +95,21 @@ export function TextCompare() {
     <div className="text-columns" aria-busy={busy}>
       {(['before', 'after'] as const).map(side => {
         const title = side === 'before' ? 'Before' : 'After';
+        const { characterCount, wordCount } = side === 'before' ? beforeCounts : afterCounts;
         return <section className="text-column" key={side} aria-label={`${title} text`}>
           <label className="text-input-label" htmlFor={`text-${side}`}><strong>{title}</strong><span>{side === 'before' ? 'Original text' : 'Revised text'}</span></label>
           <textarea id={`text-${side}`} ref={side === 'before' ? beforeInput : undefined} value={input[side]} disabled={busy || copying}
             spellCheck={false} placeholder={`Paste ${side === 'before' ? 'original' : 'revised'} text here…`} onChange={event => edit(side, event.target.value)} />
-          <div className="text-result-heading"><h2>{title} result</h2><button className="button" disabled={!result || busy || copying || !input[side] || !validCopyFormat(format)} onClick={() => copy(side)}>Copy {title}</button></div>
+          <div className="text-result-heading">
+            <h2>{title} result</h2>
+            <div className="text-result-actions">
+              <span className="text-counts">
+                <span>{characterCount.toLocaleString('en')} {characterCount === 1 ? 'character' : 'characters'} (with spaces)</span>
+                <span>{wordCount.toLocaleString('en')} {wordCount === 1 ? 'word' : 'words'}</span>
+              </span>
+              <button className="button" disabled={!result || busy || copying || !input[side] || !validCopyFormat(format)} onClick={() => copy(side)}>Copy {title}</button>
+            </div>
+          </div>
           <div className="text-result" tabIndex={0} role="region" aria-label={`${title} comparison result`}
             style={result && validCopyFormat(format) ? { textIndent: `${format.firstLineIndentCm}cm` } : undefined}>
             {result ? (input[side] ? parts[side].map((part, index) => part.changed ? <span className="changed-text" key={index}>{part.text}</span> : part.text) : <span className="result-hint">This side is empty.</span>)

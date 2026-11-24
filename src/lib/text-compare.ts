@@ -28,7 +28,18 @@ export function loadCopyFormat(): CopyFormat {
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const words = new Intl.Segmenter(undefined, { granularity: 'word' });
 const isLetter = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+export function countText(text: string) {
+  let characterCount = 0;
+  let wordCount = 0;
+  for (const _ of graphemes.segment(text)) characterCount++;
+  for (const segment of words.segment(text)) {
+    if (segment.isWordLike) wordCount++;
+  }
+  return { characterCount, wordCount };
+}
 
 /** Zero-width deletions use a surviving character, without adding text. */
 export function afterTextMarks(text: string, comparison: Comparison): Mark[] {

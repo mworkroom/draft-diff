@@ -46,9 +46,44 @@ describe('감수 코멘트 앞부분 제외', () => {
     expect(xml.getElementsByTagNameNS(NS, 'pageBreakBefore')).toHaveLength(1);
     expect(xml.getElementsByTagNameNS(NS, 'lastRenderedPageBreak')).toHaveLength(0);
   });
-  it('예외의 추가 안내와 남은 본문은 추측해서 삭제하지 않는다', () => {
+  it('기준 문장 바로 뒤 괄호 안내가 있으면 함께 제외한다', () => {
     const result = excludeOpeningComments(wrap(p(OPENING_COMMENT_END) + p('(Additional instructions.)') + p('Body.')));
-    expect(text(result.xml)).toBe('(Additional instructions.)Body.');
+    expect(text(result.xml)).toBe('Body.');
+  });
+  it('J님의 괄호 안내문 전체를 제외한다', () => {
+    const note = '(수정본을 작성할 때는 글자 수 제한을 맞추기 위해 내용을 축약하지 말고, 요청드린 내용 보충에만 집중해주세요. 이 과정에서 분량이 다소 초과하더라도 괜찮습니다. 내용을 무리하게 줄이면 필요한 설명이나 문장 간의 논리적 연결이 생략되어, 수정한 내용을 다시 보완해야 하는 문제가 생길 수 있습니다. 중복 표현 정리와 최종 분량 조절은 다음 감수 과정에서 진행하겠습니다.)';
+    const result = excludeOpeningComments(wrap(p('기존 내용을 재구성한 예문을 써 두었으니 참고해주세요. ' + OPENING_COMMENT_END) + p('  ') + p(note) + p('1. Body (important detail).')));
+    expect(text(result.xml)).toBe('1. Body (important detail).');
+  });
+  it('괄호 안내가 여러 문단·서식으로 나뉘고 중첩 괄호를 포함해도 마지막 닫는 괄호까지 제외한다', () => {
+    const body = p(OPENING_COMMENT_END + ' \u200b')
+      + '<w:p><w:r><w:t>(Please expand </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>(including examples)</w:t></w:r></w:p>'
+      + p(' and keep the connections.)') + p('Body.');
+    expect(text(excludeOpeningComments(wrap(body)).xml)).toBe('Body.');
+  });
+  it('괄호 안내 뒤 같은 문단의 본문과 서식을 보존한다', () => {
+    const body = `<w:p><w:pPr><w:pStyle w:val="BodyStyle"/></w:pPr><w:r><w:rPr><w:color w:val="C92841"/></w:rPr><w:t>${OPENING_COMMENT_END} (Note.) Body (detail).</w:t></w:r></w:p>`;
+    const result = excludeOpeningComments(wrap(body));
+    expect(text(result.xml)).toBe(' Body (detail).');
+    const xml = parse(result.xml);
+    expect(xml.getElementsByTagNameNS(NS, 'pStyle')[0].getAttributeNS(NS, 'val')).toBe('BodyStyle');
+    expect(xml.getElementsByTagNameNS(NS, 'color')[0].getAttributeNS(NS, 'val')).toBe('C92841');
+  });
+  it('본문이 먼저 나오면 뒤에 등장하는 괄호는 유지한다', () => {
+    const result = excludeOpeningComments(wrap(p(OPENING_COMMENT_END) + p('Body (detail).') + p('(Later paragraph.)')));
+    expect(text(result.xml)).toBe('Body (detail).(Later paragraph.)');
+  });
+  it('바로 뒤 괄호가 닫히지 않으면 기준 문장까지만 제외한다', () => {
+    const result = excludeOpeningComments(wrap(p(OPENING_COMMENT_END) + p('(Unfinished note.') + p('Body (detail).')));
+    expect(text(result.xml)).toBe('(Unfinished note.Body (detail).');
+  });
+  it('바로 뒤 괄호 한 묶음만 제외하고 다음 괄호는 유지한다', () => {
+    const result = excludeOpeningComments(wrap(p(OPENING_COMMENT_END) + p('(Note.)') + p('(Body starts here.)')));
+    expect(text(result.xml)).toBe('(Body starts here.)');
+  });
+  it('기준 문장이 없으면 괄호로 시작해도 유지한다', () => {
+    const xml = wrap(p('(Body starts here.)'));
+    expect(excludeOpeningComments(xml)).toEqual({ xml, removed: false });
   });
   it('첫 번째 기준 문장에서 멈추고 본문에 다시 나오는 같은 문장은 유지한다', () => {
     const result = excludeOpeningComments(wrap(p(OPENING_COMMENT_END) + p('Body. ' + OPENING_COMMENT_END)));

@@ -862,14 +862,34 @@ footer span {
 .text-result-heading {
   grid-area: result-heading;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 .text-result-heading h2 {
   font-size: 16px;
   font-weight: 650;
+}
+
+.text-result-actions,
+.text-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.text-result-actions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+
+.text-counts {
+  font-size: 14px;
+  color: #52647c;
+  font-variant-numeric: tabular-nums;
 }
 
 .text-result {

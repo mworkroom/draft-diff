@@ -9,7 +9,8 @@ export interface OpeningCommentResult { xml: string; removed: boolean }
 
 /** Cut the in-memory DOCX body, retaining run/paragraph properties after the
  * marker. Whitespace and Word run boundaries do not affect marker matching.
- * The first matching sentence is inclusive; later text is never inferred away.
+ * Include the first matching sentence and, when present, one immediately
+ * following balanced parenthetical note. Nested parentheses are supported.
  */
 export function excludeOpeningComments(source: string): OpeningCommentResult {
   const xml = new DOMParser().parseFromString(source, 'application/xml');
@@ -30,9 +31,21 @@ export function excludeOpeningComments(source: string): OpeningCommentResult {
     }
   }
   const marker = compact(OPENING_COMMENT_END);
-  const start = normalized.join('').indexOf(marker);
+  const content = normalized.join('');
+  const start = content.indexOf(marker);
   if (start < 0) return { xml: source, removed: false };
-  const end = start + marker.length;
+  let end = start + marker.length;
+  if (content[end] === '(') {
+    let depth = 0;
+    for (let index = end; index < content.length; index++) {
+      if (content[index] === '(') depth++;
+      else if (content[index] === ')') {
+        depth--;
+        if (depth === 0) { end = index + 1; break; }
+      }
+    }
+    // An unfinished note leaves the cut at the marker to preserve later text.
+  }
   const piece = pieces.find(piece => piece.start < end && piece.end >= end)!;
   let count = 0, offset = 0;
   while (offset < piece.node.data.length && count < end - piece.start) {
