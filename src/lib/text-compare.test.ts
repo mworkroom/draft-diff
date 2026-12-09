@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compareBlocks } from './compare';
-import { afterTextMarks, copyHighlightedText, DEFAULT_COPY_FORMAT, FORMAT_STORAGE_KEY, highlightedHtml, loadCopyFormat, textParts, validCopyFormat } from './text-compare';
+import { afterTextMarks, copyHighlightedText, DEFAULT_COPY_FORMAT, detectCopyLanguage, FORMAT_STORAGE_KEY, highlightedHtml, loadCopyFormat, saveCopyFormat, textParts, validCopyFormat } from './text-compare';
 
 function compare(before: string, after: string) {
   const result = compareBlocks([before], [after]);
@@ -61,6 +61,37 @@ describe('텍스트 비교와 삭제 위치 표시', () => {
 });
 
 describe('Word 복사용 HTML과 설정', () => {
+  it('한글이 섞인 영문과 영문 학교명이 섞인 한국어를 구분한다', () => {
+    expect(detectCopyLanguage('', 'I worked with 김민지 on a computational biology project.')).toBe('english');
+    expect(detectCopyLanguage('', '저는 Stanford University에서 공부하며 연구를 계속하고 싶습니다.')).toBe('korean');
+  });
+  it('After를 우선하고, 짧은 After나 비어 있는 한쪽과 문자가 없는 입력을 처리한다', () => {
+    const korean = '저는 대학원에서 데이터 과학을 연구하고 싶습니다.';
+    const english = 'I want to do graduate research in data science.';
+    expect(detectCopyLanguage(korean, english)).toBe('english');
+    expect(detectCopyLanguage(korean, 'MIT')).toBe('korean');
+    expect(detectCopyLanguage(korean, '')).toBe('korean');
+    expect(detectCopyLanguage('', '한글'.normalize('NFD'))).toBe('korean');
+    expect(detectCopyLanguage('', '2026 …')).toBe('english');
+  });
+  it('기존 영어 설정과 한국어 설정을 따로 저장하고 기본 한국어 서식을 복사한다', () => {
+    const english = { ...DEFAULT_COPY_FORMAT, firstLineIndentCm: 0.8, paragraphAfterPt: 8 };
+    localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(english));
+    const korean = loadCopyFormat('korean');
+    const html = highlightedHtml([{ text: '연구', changed: true }], korean, 'korean');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const paragraph = doc.querySelector('p')!;
+    expect(paragraph.lang).toBe('ko-KR');
+    expect(paragraph.style.fontFamily).toContain('Malgun Gothic');
+    expect(paragraph.style.fontSize).toBe('10pt');
+    expect(paragraph.style.lineHeight).toBe('115%');
+    expect(html).toContain("mso-fareast-font-family:'Malgun Gothic'");
+    expect(paragraph.querySelector('span[style="color:#ff0000"]')?.textContent).toBe('연구');
+    saveCopyFormat('korean', { ...korean, paragraphAfterPt: 6 });
+    expect(loadCopyFormat('korean').paragraphAfterPt).toBe(6);
+    expect(loadCopyFormat('english')).toEqual(english);
+  });
+
   it('출력 글꼴, 크기, 줄간격과 변경 부분의 빨간 글자색만 담는다', () => {
     const html = highlightedHtml(compare('old word', 'new word').after, DEFAULT_COPY_FORMAT);
     const doc = new DOMParser().parseFromString(html, 'text/html');

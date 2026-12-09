@@ -1,9 +1,15 @@
 import type { Comparison, Mark } from './compare';
 
 export interface CopyFormat { fontFamily: string; fontSizePt: number; lineSpacing: number; firstLineIndentCm: number; paragraphAfterPt: number }
+export type CopyLanguage = 'english' | 'korean';
 export interface TextPart { text: string; changed: boolean }
 export const DEFAULT_COPY_FORMAT: CopyFormat = { fontFamily: 'Times New Roman', fontSizePt: 12, lineSpacing: 1.5, firstLineIndentCm: 1.27, paragraphAfterPt: 12 };
 export const FORMAT_STORAGE_KEY = 'draftdiff.text-format.v1';
+const KOREAN_COPY_FORMAT: CopyFormat = { ...DEFAULT_COPY_FORMAT, fontFamily: 'Malgun Gothic', fontSizePt: 10, lineSpacing: 1.15 };
+const FORMAT_STORAGE_KEYS: Record<CopyLanguage, string> = {
+  english: FORMAT_STORAGE_KEY,
+  korean: 'draftdiff.text-format.korean.v1',
+};
 
 export function validCopyFormat(value: unknown): value is CopyFormat {
   if (!value || typeof value !== 'object') return false;
@@ -15,16 +21,48 @@ export function validCopyFormat(value: unknown): value is CopyFormat {
     && Number.isFinite(format.paragraphAfterPt) && format.paragraphAfterPt >= 0 && format.paragraphAfterPt <= 72;
 }
 
-export function loadCopyFormat(): CopyFormat {
+export function loadCopyFormat(language: CopyLanguage = 'english'): CopyFormat {
+  const defaults = language === 'korean' ? KOREAN_COPY_FORMAT : DEFAULT_COPY_FORMAT;
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(FORMAT_STORAGE_KEY) ?? 'null');
+    const value: unknown = JSON.parse(localStorage.getItem(FORMAT_STORAGE_KEYS[language]) ?? 'null');
     // Add new fields without resetting previously saved copy preferences.
     if (value && typeof value === 'object') {
-      const migrated = { firstLineIndentCm: DEFAULT_COPY_FORMAT.firstLineIndentCm, paragraphAfterPt: DEFAULT_COPY_FORMAT.paragraphAfterPt, ...value };
+      const migrated = { firstLineIndentCm: defaults.firstLineIndentCm, paragraphAfterPt: defaults.paragraphAfterPt, ...value };
       if (validCopyFormat(migrated)) return migrated;
     }
   } catch { /* Storage can be unavailable; copying still works with defaults. */ }
-  return { ...DEFAULT_COPY_FORMAT };
+  return { ...defaults };
+}
+
+export function saveCopyFormat(language: CopyLanguage, format: CopyFormat): void {
+  if (!validCopyFormat(format)) return;
+  try { localStorage.setItem(FORMAT_STORAGE_KEYS[language], JSON.stringify(format)); } catch { /* Optional preference storage. */ }
+}
+
+const letter = /\p{L}/u;
+const hangul = /\p{Script=Hangul}/u;
+
+function countLanguageLetters(text: string) {
+  let letters = 0;
+  let koreanLetters = 0;
+  for (const character of text.normalize('NFC')) {
+    if (!letter.test(character)) continue;
+    letters++;
+    if (hangul.test(character)) koreanLetters++;
+  }
+  return { letters, koreanLetters };
+}
+
+export function detectCopyLanguage(before: string, after: string): CopyLanguage {
+  const revised = countLanguageLetters(after);
+  let sample = revised;
+  // A short edit or heading may have less evidence than the original text.
+  if (revised.letters < 12) {
+    const original = countLanguageLetters(before);
+    if (original.letters > revised.letters) sample = original;
+  }
+  // Allow English names in Korean prose and isolated Korean names in English prose.
+  return sample.koreanLetters > 0 && sample.koreanLetters >= sample.letters * 0.35 ? 'korean' : 'english';
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -83,9 +121,13 @@ export function textParts(text: string, marks: Mark[]): TextPart[] {
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export function highlightedHtml(parts: TextPart[], format: CopyFormat): string {
+export function highlightedHtml(parts: TextPart[], format: CopyFormat, language: CopyLanguage = 'english'): string {
   if (!validCopyFormat(format)) throw new Error('Choose a font name, size 8–72 pt, line spacing 1–3, first-line indent 0–10 cm, and paragraph spacing 0–72 pt.');
-  const font = `font-family:'${escapeHtml(format.fontFamily)}';font-size:${format.fontSizePt}pt;mso-ansi-language:EN-US`;
+  const lang = language === 'korean' ? 'ko-KR' : 'en-US';
+  const fontFamily = escapeHtml(format.fontFamily);
+  const wordFont = language === 'korean' ? `mso-fareast-font-family:'${fontFamily}'` : 'mso-ansi-language:EN-US';
+  const font = `font-family:'${fontFamily}';font-size:${format.fontSizePt}pt;${wordFont}`;
+  const lineHeight = Number((format.lineSpacing * 100).toFixed(10));
   const content = parts.map(part => {
     // Preserve spaces and tabs as their original code points. Word's HTML
     // importer understands mso-spacerun and mso-tab-count; no NBSP substitution.
@@ -96,15 +138,15 @@ export function highlightedHtml(parts: TextPart[], format: CopyFormat): string {
   // Word collapses spaces in a normal paragraph, even with white-space and
   // mso-spacerun. A PRE context preserves actual U+0020 characters; the inner
   // paragraph supplies Word's font and proportional line-spacing properties.
-  return `<html lang="en-US"><head><meta charset="utf-8"></head><body lang="en-US"><!--StartFragment--><pre lang="en-US" style="margin:0;white-space:pre-wrap"><p lang="en-US" style="margin:0 0 ${format.paragraphAfterPt}pt;${font};line-height:${format.lineSpacing * 100}%;text-indent:${format.firstLineIndentCm}cm;mso-line-height-rule:auto;white-space:pre-wrap"><span lang="en-US" style="${font}">${content}</span></p></pre><!--EndFragment--></body></html>`;
+  return `<html lang="${lang}"><head><meta charset="utf-8"></head><body lang="${lang}"><!--StartFragment--><pre lang="${lang}" style="margin:0;white-space:pre-wrap"><p lang="${lang}" style="margin:0 0 ${format.paragraphAfterPt}pt;${font};line-height:${lineHeight}%;text-indent:${format.firstLineIndentCm}cm;mso-line-height-rule:auto;white-space:pre-wrap"><span lang="${lang}" style="${font}">${content}</span></p></pre><!--EndFragment--></body></html>`;
 }
 
-export async function copyHighlightedText(text: string, parts: TextPart[], format: CopyFormat): Promise<void> {
+export async function copyHighlightedText(text: string, parts: TextPart[], format: CopyFormat, language: CopyLanguage = 'english'): Promise<void> {
   if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
     throw new Error('Formatted copying is unavailable. Open DraftDiff in Chrome using HTTPS or localhost.');
   }
   await navigator.clipboard.write([new ClipboardItem({
-    'text/html': new Blob([highlightedHtml(parts, format)], { type: 'text/html' }),
+    'text/html': new Blob([highlightedHtml(parts, format, language)], { type: 'text/html' }),
     'text/plain': new Blob([text], { type: 'text/plain' }),
   })]);
 }
