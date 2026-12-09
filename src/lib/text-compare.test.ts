@@ -92,6 +92,23 @@ describe('Word 복사용 HTML과 설정', () => {
     expect(loadCopyFormat('english')).toEqual(english);
   });
 
+  it('이전 공용 설정의 한국어 서식으로 영어 프리셋을 덮어쓰지 않는다', () => {
+    const legacy = { ...DEFAULT_COPY_FORMAT, fontFamily: '맑은 고딕', fontSizePt: 10, lineSpacing: 1.15, firstLineIndentCm: 0.8 };
+    localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(legacy));
+
+    expect(loadCopyFormat('english')).toEqual({ ...DEFAULT_COPY_FORMAT, firstLineIndentCm: 0.8 });
+    expect(loadCopyFormat('korean')).toMatchObject({ fontFamily: 'Malgun Gothic', fontSizePt: 10, lineSpacing: 1.15 });
+  });
+
+  it('한국어 프리셋에 남은 예전 영어 기본값을 복구하고 새로 저장한 설정은 유지한다', () => {
+    const legacy = { ...DEFAULT_COPY_FORMAT, paragraphAfterPt: 6 };
+    localStorage.setItem('draftdiff.text-format.korean.v1', JSON.stringify(legacy));
+
+    expect(loadCopyFormat('korean')).toMatchObject({ fontFamily: 'Malgun Gothic', fontSizePt: 10, lineSpacing: 1.15, paragraphAfterPt: 6 });
+    saveCopyFormat('korean', legacy);
+    expect(loadCopyFormat('korean')).toEqual(legacy);
+  });
+
   it('출력 글꼴, 크기, 줄간격과 변경 부분의 빨간 글자색만 담는다', () => {
     const html = highlightedHtml(compare('old word', 'new word').after, DEFAULT_COPY_FORMAT);
     const doc = new DOMParser().parseFromString(html, 'text/html');

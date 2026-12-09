@@ -7,6 +7,10 @@ export const DEFAULT_COPY_FORMAT: CopyFormat = { fontFamily: 'Times New Roman', 
 export const FORMAT_STORAGE_KEY = 'draftdiff.text-format.v1';
 const KOREAN_COPY_FORMAT: CopyFormat = { ...DEFAULT_COPY_FORMAT, fontFamily: 'Malgun Gothic', fontSizePt: 10, lineSpacing: 1.15 };
 const FORMAT_STORAGE_KEYS: Record<CopyLanguage, string> = {
+  english: 'draftdiff.text-format.english.v2',
+  korean: 'draftdiff.text-format.korean.v2',
+};
+const LEGACY_FORMAT_STORAGE_KEYS: Record<CopyLanguage, string> = {
   english: FORMAT_STORAGE_KEY,
   korean: 'draftdiff.text-format.korean.v1',
 };
@@ -21,17 +25,38 @@ export function validCopyFormat(value: unknown): value is CopyFormat {
     && Number.isFinite(format.paragraphAfterPt) && format.paragraphAfterPt >= 0 && format.paragraphAfterPt <= 72;
 }
 
-export function loadCopyFormat(language: CopyLanguage = 'english'): CopyFormat {
-  const defaults = language === 'korean' ? KOREAN_COPY_FORMAT : DEFAULT_COPY_FORMAT;
+function readCopyFormat(key: string, defaults: CopyFormat): CopyFormat | undefined {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(FORMAT_STORAGE_KEYS[language]) ?? 'null');
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     // Add new fields without resetting previously saved copy preferences.
     if (value && typeof value === 'object') {
       const migrated = { firstLineIndentCm: defaults.firstLineIndentCm, paragraphAfterPt: defaults.paragraphAfterPt, ...value };
       if (validCopyFormat(migrated)) return migrated;
     }
   } catch { /* Storage can be unavailable; copying still works with defaults. */ }
-  return { ...defaults };
+}
+
+function normalizeFontFamily(fontFamily: string): string {
+  const compact = fontFamily.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+  return compact === '맑은고딕' ? 'malgungothic' : compact;
+}
+
+export function loadCopyFormat(language: CopyLanguage = 'english'): CopyFormat {
+  const defaults = language === 'korean' ? KOREAN_COPY_FORMAT : DEFAULT_COPY_FORMAT;
+  const saved = readCopyFormat(FORMAT_STORAGE_KEYS[language], defaults);
+  if (saved) return saved;
+
+  const legacy = readCopyFormat(LEGACY_FORMAT_STORAGE_KEYS[language], defaults);
+  if (!legacy) return { ...defaults };
+
+  // The original setting was shared across languages. Repair an earlier preset
+  // that inherited the other language's stock typography.
+  const otherDefaults = language === 'korean' ? DEFAULT_COPY_FORMAT : KOREAN_COPY_FORMAT;
+  if (normalizeFontFamily(legacy.fontFamily) === normalizeFontFamily(otherDefaults.fontFamily)
+      && legacy.fontSizePt === otherDefaults.fontSizePt && legacy.lineSpacing === otherDefaults.lineSpacing) {
+    return { ...defaults, firstLineIndentCm: legacy.firstLineIndentCm, paragraphAfterPt: legacy.paragraphAfterPt };
+  }
+  return legacy;
 }
 
 export function saveCopyFormat(language: CopyLanguage, format: CopyFormat): void {
