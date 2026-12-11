@@ -36,6 +36,18 @@ describe('텍스트 비교와 삭제 위치 표시', () => {
     expect(deletion.beforeStart).toBe(deletion.before?.start);
     expect(deletion.afterStart).toBeGreaterThanOrEqual(0);
   });
+  it.each(['\n', '\r\n', '\n\n', ' \t', '\t\u00a0'])('끝 공백 %j 삭제로 마지막 단어를 칠하지 않는다', trailing => {
+    const before = `forecasts are tested against results.${trailing}`;
+    const after = 'testing forecasts against actual results.';
+    const parts = compare(before, after);
+    expect(red(parts.after)).toContain('actual ');
+    expect(parts.after.at(-1)).toEqual({ text: 'results.', changed: false });
+    expect(parts.before.map(part => part.text).join('')).toBe(before);
+  });
+  it('끝에 줄바꿈 일부가 남아 있어도 그 앞 글자를 칠하지 않는다', () => {
+    const parts = compare('results.\n\n', 'results.\n');
+    expect(parts.after).toEqual([{ text: 'results.\n', changed: false }]);
+  });
   it('순수 추가에는 Before에 가짜 글자를 칠하지 않는다', () => {
     const parts = compare('I study.', 'I study biology.');
     expect(red(parts.before)).toEqual([]); expect(red(parts.after).join('')).toContain('biology');

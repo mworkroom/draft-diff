@@ -108,9 +108,12 @@ export function countText(text: string) {
 export function afterTextMarks(text: string, comparison: Comparison): Mark[] {
   const marks = [...comparison.after];
   const letters = Array.from(graphemes.segment(text)).filter(part => isLetter(part.segment));
+  const contentEnd = text.trimEnd().length;
   for (const change of comparison.changes) {
     if (!change.before || change.after) continue;
     const position = change.afterStart;
+    // A trailing whitespace deletion has no visible text to mark in After.
+    if (position >= contentEnd && change.preview.trim() === '') continue;
     let low = 0, high = letters.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
